@@ -1,6 +1,6 @@
 /* 蝴蝶 · 离线缓存（只缓存网页代码，不涉及任何个人数据）
  * 策略：先用缓存秒开，同时后台更新；识别组件（vendor）首次使用后长期缓存。 */
-const CACHE = 'butterfly-v1';
+const CACHE = 'butterfly-v2';
 const CORE = [
   './', './index.html', './manifest.json', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png',
   './css/style.css',

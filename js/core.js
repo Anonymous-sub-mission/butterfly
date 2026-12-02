@@ -139,7 +139,28 @@
     App.doseList().forEach((x) => { if (x.from <= date) d = x; });
     return d;
   };
-  App.doseText = (x) => (x && x.dose ? `${x.dose} ${App.D.settings.doseUnit}` : '未设置');
+  const fmtN = (n) => String(+(+n).toFixed(2));
+  App.fmtN = fmtN;
+  /** “2 片（100 μg）”，没有片数时只显示剂量 */
+  App.doseText = (x) => {
+    if (!x || (!x.dose && x.tablets == null)) return '未设置';
+    const unit = App.D.settings.doseUnit;
+    if (x.tablets != null && x.tablets !== '') return `${fmtN(x.tablets)} 片${x.dose ? `（${x.dose} ${unit}）` : ''}`;
+    return `${x.dose} ${unit}`;
+  };
+  /** 片数 × 规格 → 剂量（μg） */
+  App.calcDose = (tablets, strength) => (tablets == null || strength == null ? null : +(tablets * strength).toFixed(2));
+  /** 由剂量记录推出“调药”事件（剂量变化才算） */
+  App.doseChanges = function () {
+    const list = App.doseList().filter((x) => U.num(x.dose) != null);
+    const out = [];
+    for (let i = 1; i < list.length; i++) {
+      const a = U.num(list[i - 1].dose), b = U.num(list[i].dose);
+      if (a === b) continue;
+      out.push({ date: list[i].from, from: list[i - 1], to: list[i], up: b > a });
+    }
+    return out;
+  };
 
   App.firstMedDate = function () {
     const ks = Object.keys(App.D.meds).sort();
@@ -252,7 +273,9 @@
       const ev = App.evaluate(ind, val, v);
       const r = App.refOf(ind, v);
       const prev = i > 0 ? list[i - 1].values[ind.id] : null;
-      const dose = ind.cat === 'thyroid' ? App.doseOn(v.date) : null;
+      // 当时剂量：优先用这次检查记录里填写的“检查时药量”（同一天调药的新剂量不算）
+      const dose = ind.cat !== 'thyroid' ? null
+        : (v.med && (v.med.tablets != null || v.med.dose != null) ? { dose: v.med.dose != null ? App.fmtN(v.med.dose) : '', tablets: v.med.tablets } : App.doseOn(v.date));
       let delta = '';
       if (prev != null) {
         const d = val - prev;
@@ -333,6 +356,7 @@
     const ev = [];
     (App.surgeriesSorted ? App.surgeriesSorted() : []).forEach((s) => ev.push(`<span class="ev-key ev-surgery">手术</span>${U.dot(s.date)}`));
     (App.raiSorted ? App.raiSorted() : []).forEach((r, i) => ev.push(`<span class="ev-key ev-rai">碘131${App.D.rai.length > 1 ? ' 第' + (i + 1) + '次' : ''}</span>${U.dot(r.date)}${r.dose ? ' · ' + U.esc(r.dose) + ' mCi' : ''}`));
+    App.doseChanges().forEach((c) => ev.push(`<span class="ev-key ev-dose">${c.up ? '加量' : '减量'}</span>${U.dot(c.date)} · ${U.esc(App.doseText(c.from))} → ${U.esc(App.doseText(c.to))}`));
     return ev.length ? `<div class="ev-legend">${ev.map((x) => `<span>${x}</span>`).join('')}</div>` : '';
   };
 

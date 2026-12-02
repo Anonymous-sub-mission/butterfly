@@ -86,15 +86,16 @@
             <label class="field">准时范围（±分钟）<input type="number" min="5" max="180" data-s="windowMin" value="${U.esc(S.windowMin)}"></label>
             <label class="field">剂量单位<input data-s="doseUnit" value="${U.esc(S.doseUnit)}"></label>
           </div>
+          <label class="field">每片规格（${U.esc(S.doseUnit)}/片）<input data-s="tabletStrength" inputmode="decimal" value="${U.esc(S.tabletStrength)}" placeholder="如 50"></label>
           <h4>剂量记录 <span class="muted sm">（医生调药后在这里添加，趋势图会显示每次检查时的剂量）</span></h4>
           <div class="dose-add">
             <label class="field">开始日期<input type="date" data-dose-from value="${U.today()}"></label>
-            <label class="field">剂量<input inputmode="decimal" data-dose-val placeholder="如 100"></label>
+            <label class="field">每日片数<input inputmode="decimal" data-dose-tabs placeholder="如 1.5"><small class="muted" data-dose-eq></small></label>
             <label class="field">说明<input data-dose-note placeholder="可选，如：TSH 偏高，加量"></label>
             <button class="btn primary" data-dose-add>${ic.plus}添加</button>
           </div>
           ${doses.length ? `<div class="table-wrap"><table class="simple"><thead><tr><th>开始日期</th><th>剂量</th><th>说明</th><th></th></tr></thead><tbody>
-            ${doses.map((d) => `<tr><td>${U.dot(d.from)}</td><td><b>${U.esc(d.dose)} ${U.esc(S.doseUnit)}</b></td><td>${U.esc(d.note || '')}</td><td><button class="icon-btn sm" data-dose-del="${d.from}|${U.esc(d.dose)}">${ic.trash}</button></td></tr>`).join('')}
+            ${doses.map((d) => `<tr><td>${U.dot(d.from)}</td><td><b>${U.esc(A.doseText(d))}</b></td><td>${U.esc(d.note || '')}</td><td><button class="icon-btn sm" data-dose-del="${d.from}|${U.esc(d.dose)}">${ic.trash}</button></td></tr>`).join('')}
           </tbody></table></div>` : '<p class="muted sm">还没有剂量记录，请添加当前剂量。</p>'}
         </section>
 
@@ -176,13 +177,20 @@
     });
 
     // 剂量
+    const dt = v.querySelector('[data-dose-tabs]');
+    dt.addEventListener('input', () => {
+      const d = A.calcDose(U.num(dt.value), U.num(S.tabletStrength) || 50);
+      v.querySelector('[data-dose-eq]').textContent = d != null ? `= ${A.fmtN(d)} ${S.doseUnit}` : '';
+    });
     v.querySelector('[data-dose-add]').onclick = () => {
       const from = v.querySelector('[data-dose-from]').value;
-      const dose = v.querySelector('[data-dose-val]').value.trim();
+      const tabs = U.num(v.querySelector('[data-dose-tabs]').value);
+      const strength = U.num(S.tabletStrength) || 50;
+      const dose = tabs != null ? A.fmtN(A.calcDose(tabs, strength)) : '';
       const note = v.querySelector('[data-dose-note]').value.trim();
-      if (!from || !dose) { A.toast('请填写开始日期和剂量'); return; }
+      if (!from || !dose) { A.toast('请填写开始日期和每日片数'); return; }
       S.doseHistory = S.doseHistory.filter((d) => d.from !== from);
-      S.doseHistory.push({ from, dose, note });
+      S.doseHistory.push({ from, dose, tablets: tabs, strength, note });
       A.save(); A.toast('已添加剂量记录'); A.render();
     };
     v.addEventListener('click', (e) => {

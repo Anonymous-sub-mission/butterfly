@@ -92,7 +92,8 @@
         remindTime: '08:00',
         windowMin: 30,
         doseUnit: 'μg',
-        doseHistory: [], // [{from:'2026-01-01', dose:'100', note:''}]
+        doseHistory: [], // [{from:'2026-01-01', dose:'100', tablets:2, strength:50, note:'', src:'visitId'}]
+        tabletStrength: 50, // 每片规格（μg），用于“片数 × 规格”自动换算
         ocrEngine: 'local', // local | gemini
         geminiKey: '',
         geminiModel: 'gemini-2.5-flash',

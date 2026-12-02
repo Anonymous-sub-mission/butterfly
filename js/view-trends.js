@@ -33,7 +33,7 @@
   function doseSeries() {
     return A.doseList().filter((x) => U.num(x.dose) != null).map((x) => ({
       label: x.from, value: U.num(x.dose), level: 'neutral',
-      tip: `<div class="tip-date">${x.from} 起</div><div class="tip-val">${U.esc(x.dose)} <small>${U.esc(A.D.settings.doseUnit)}</small></div>${x.note ? `<div class="tip-row">${U.esc(x.note)}</div>` : ''}`,
+      tip: `<div class="tip-date">${x.from} 起</div><div class="tip-val">${U.esc(x.dose)} <small>${U.esc(A.D.settings.doseUnit)}</small></div>${x.tablets != null && x.tablets !== '' ? `<div class="tip-row">每日 ${A.fmtN(x.tablets)} 片</div>` : ''}${x.note ? `<div class="tip-row">${U.esc(x.note)}</div>` : ''}`,
     }));
   }
   A.doseSeries = doseSeries;

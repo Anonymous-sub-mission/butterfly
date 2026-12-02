@@ -56,6 +56,9 @@
         <div class="vc-meta" title="${meta}">${meta || '<span class="muted">未填写医院 / 备注</span>'}</div>
         <div class="vc-row"><span class="vc-label">项目</span><div class="vc-chips">${cats || '<span class="muted sm">未填写数值</span>'}</div></div>
         <div class="vc-row"><span class="vc-label">关注</span><div class="vc-chips">${abnHTML}</div></div>
+        <div class="vc-row"><span class="vc-label">药量</span><div class="vc-chips">${v.med && (v.med.tablets != null || v.med.dose)
+          ? `<span class="chip">${U.esc(medText(v.med))}</span>${v.med.adjust ? `<span class="chip ${v.med.adjust.dose > (v.med.dose || 0) ? 'amber' : 'soft'}">调药 → ${A.fmtN(v.med.adjust.tablets)} 片</span>` : ''}`
+          : '<span class="muted sm">未记录</span>'}</div></div>
         <div class="vc-row"><span class="vc-label">报告单</span><div class="vc-chips">${files.length
           ? `<button type="button" class="att" data-view-file="${files[0].id}" title="${U.esc(files[0].name)}">${Files.isPdf(files[0]) ? ic.file : ic.image}<span>${U.esc(files[0].name)}</span></button>${files.length > 1 ? `<span class="chip more">+${files.length - 1}</span>` : ''}`
           : '<span class="muted sm">无附件</span>'}</div></div>
@@ -73,6 +76,7 @@
       wide: true,
       body: `
         ${v.hospital || v.note ? `<p class="muted">${[v.hospital, v.note].filter(Boolean).map(U.esc).join(' · ')}</p>` : ''}
+        ${v.med && (v.med.tablets != null || v.med.note) ? `<h4>用药 / 药量</h4><div class="text-row"><span>检查时每日</span><p>${U.esc(medText(v.med) || '—')}${v.med.note ? `（${U.esc(v.med.note)}）` : ''}</p></div>${v.med.adjust ? `<div class="text-row"><span>复查后调药</span><p>${A.fmtN(v.med.adjust.tablets)} 片 · ${A.fmtN(v.med.adjust.dose)} ${U.esc(A.D.settings.doseUnit)}，${U.dot(v.med.adjust.from || v.date)} 起</p></div>` : ''}` : ''}
         ${v.files && v.files.length ? `<h4>报告单原件</h4>${A.attChips(v.files)}` : ''}
         <div class="visit-detail">${detailHTML(v)}</div>`,
       foot: `<button class="btn ghost" data-close>关闭</button><button class="btn primary" data-edit-in>${ic.edit}编辑</button>`,
@@ -100,6 +104,86 @@
     const textRows = Object.keys(TEXT_LABELS).filter((k) => t[k]).map((k) => `<div class="text-row"><span>${TEXT_LABELS[k]}</span><p>${U.esc(t[k])}</p></div>`).join('');
     if (textRows) html += `<h4>影像 / 其他结论</h4>${textRows}`;
     return html || '<p class="muted">无数据</p>';
+  }
+
+  /* ---------- 药量 ---------- */
+  /** 某日期正在服用的药量（来自剂量记录），换算成 片数/规格 */
+  function medFromHistory(date) {
+    const S = A.D.settings;
+    const d = A.doseOn(date);
+    const strength = (d && U.num(d.strength)) || U.num(S.tabletStrength) || 50;
+    if (!d) return { tablets: '', strength };
+    let tablets = d.tablets != null && d.tablets !== '' ? d.tablets : '';
+    const dose = U.num(d.dose);
+    if (tablets === '' && dose != null) {
+      const t = dose / strength;
+      if (Math.abs(t * 4 - Math.round(t * 4)) < 1e-6) tablets = +t.toFixed(2); // 能整除到 1/4 片才换算
+    }
+    return { tablets, strength };
+  }
+  function medText(m) {
+    if (!m || m.tablets == null || m.tablets === '') return m && m.dose ? `${m.dose} ${A.D.settings.doseUnit}` : '';
+    return `${A.fmtN(m.tablets)} 片${m.dose != null ? ` · ${A.fmtN(m.dose)} ${A.D.settings.doseUnit}` : ''}`;
+  }
+  A.medText = medText;
+
+  /** 保存检查记录时，把药量同步进“剂量记录”（调药会出现在趋势图上） */
+  function syncDoseHistory(rec) {
+    const S = A.D.settings;
+    S.doseHistory = (S.doseHistory || []).filter((d) => d.src !== rec.id);
+    const m = rec.med;
+    if (!m) return;
+    const upsert = (e) => {
+      const i = S.doseHistory.findIndex((d) => d.from === e.from);
+      if (i >= 0) {
+        if (S.doseHistory[i].src || U.num(S.doseHistory[i].dose) !== U.num(e.dose)) S.doseHistory[i] = e; // 同一天以检查记录为准
+      } else S.doseHistory.push(e);
+    };
+    if (m.dose != null) {
+      const cur = A.doseOn(rec.date);
+      if (!cur || U.num(cur.dose) !== m.dose) {
+        upsert({ from: rec.date, dose: A.fmtN(m.dose), tablets: m.tablets, strength: m.strength, note: '检查时记录', src: rec.id });
+      }
+    }
+    if (m.adjust && m.adjust.dose != null) {
+      upsert({ from: m.adjust.from || rec.date, dose: A.fmtN(m.adjust.dose), tablets: m.adjust.tablets, strength: m.adjust.strength, note: `复查后调药（${U.dot(rec.date)} 检查）`, src: rec.id });
+    }
+  }
+  A.syncDoseHistory = syncDoseHistory;
+
+  function medSectionHTML(v) {
+    const S = A.D.settings;
+    const pre = v.med && v.med.tablets != null ? v.med : medFromHistory(v.date);
+    const strength = (v.med && v.med.strength) || pre.strength || S.tabletStrength || 50;
+    const adj = (v.med && v.med.adjust) || null;
+    return `
+      <details class="fsec" open data-sec="med">
+        <summary><span>用药 / 药量</span><span class="count" data-med-count></span></summary>
+        <div class="med-box">
+          <div class="med-row">
+            <span class="med-label">检查时每日服用</span>
+            <span class="med-inputs">
+              <input name="med_tabs" inputmode="decimal" value="${U.esc(pre.tablets != null ? pre.tablets : '')}" placeholder="片数">
+              <span>片 ×</span>
+              <input name="med_str" inputmode="decimal" value="${U.esc(strength)}">
+              <span>${U.esc(S.doseUnit)}/片</span>
+              <b class="med-eq" data-eq1></b>
+            </span>
+          </div>
+          <label class="med-check"><input type="checkbox" name="med_adj" ${adj ? 'checked' : ''}> 本次复查后医生<b>调药</b>了</label>
+          <div class="med-row adj" data-adj ${adj ? '' : 'hidden'}>
+            <span class="med-label">调整为每日</span>
+            <span class="med-inputs">
+              <input name="adj_tabs" inputmode="decimal" value="${U.esc(adj ? adj.tablets : '')}" placeholder="片数">
+              <span>片</span>
+              <b class="med-eq" data-eq2></b>
+              <span class="med-from">从 <input type="date" name="adj_from" value="${U.esc((adj && adj.from) || v.date)}"> 开始</span>
+            </span>
+          </div>
+          <label class="field">用药备注<input name="med_note" value="${U.esc((v.med && v.med.note) || '')}" placeholder="可选，如：一三五 1.5 片、二四六日 1 片"></label>
+          <p class="hint">药量会自动记入「剂量记录」；调药后，甲功趋势图上会用橙色竖线标出“加量 / 减量”。</p>
+        </div>
+      </details>`;
   }
 
   /* ---------- 表单 ---------- */
@@ -199,6 +283,7 @@
           <datalist id="hospital-list">${hospitals.map((h) => `<option value="${U.esc(h)}">`).join('')}</datalist>
           <label class="field">备注<input type="text" name="note" value="${U.esc(v.note || '')}" placeholder="如：调药后第 6 周复查 / 医生建议…"></label>
           <p class="hint">只需填写本次做了的项目，空着的不会记录。数值异常会自动标红，参考区间可在「设置 → 指标管理」中按您的报告单修改。</p>
+          ${medSectionHTML(v)}
           ${sections}
           ${usSec}
         </form>`,
@@ -208,6 +293,30 @@
         let usStatus = t.us_status || '';
 
         const att = A.attachField(el.querySelector('[data-att]'), v.files || [], { label: '添加附件' });
+
+        // —— 药量 ——
+        const unit = A.D.settings.doseUnit;
+        let medTouched = !!visit;
+        function medCalc() {
+          const tabs = U.num(form.med_tabs.value), str = U.num(form.med_str.value);
+          const d1 = A.calcDose(tabs, str);
+          el.querySelector('[data-eq1]').textContent = d1 != null ? `= ${A.fmtN(d1)} ${unit}` : '';
+          const adjOn = form.med_adj.checked;
+          el.querySelector('[data-adj]').hidden = !adjOn;
+          const t2 = U.num(form.adj_tabs.value), d2 = A.calcDose(t2, str);
+          el.querySelector('[data-eq2]').textContent = d2 != null ? `= ${A.fmtN(d2)} ${unit}${d1 != null && d2 !== d1 ? (d2 > d1 ? '（加量）' : '（减量）') : ''}` : '';
+          el.querySelector('[data-med-count]').textContent = d1 != null ? `${A.fmtN(tabs)} 片${adjOn && d2 != null ? ` → ${A.fmtN(t2)} 片` : ''}` : '';
+        }
+        medCalc();
+        el.querySelector('[data-sec="med"]').addEventListener('input', (e) => { if (e.target.name !== 'adj_from') medTouched = true; medCalc(); });
+        el.querySelector('[data-sec="med"]').addEventListener('change', medCalc);
+        form.date.addEventListener('change', () => {
+          if (medTouched) return;
+          const p = medFromHistory(form.date.value || U.today());
+          form.med_tabs.value = p.tablets; form.med_str.value = p.strength;
+          if (!form.med_adj.checked) form.adj_from.value = form.date.value;
+          medCalc();
+        });
 
         // —— 扫描识别 ——
         const scanIn = el.querySelector('[data-scan-input]');
@@ -261,7 +370,7 @@
           });
           let dateMsg = '';
           if (r.date && r.date !== form.date.value) {
-            if (!visit && form.date.value === U.today()) { form.date.value = r.date; dateMsg = `检查日期已设为 <b>${r.date}</b>（来自报告单）`; }
+            if (!visit && form.date.value === U.today()) { form.date.value = r.date; form.date.dispatchEvent(new Event('change')); dateMsg = `检查日期已设为 <b>${r.date}</b>（来自报告单）`; }
             else dateMsg = `报告单上的日期为 ${r.date}，与当前填写不同，请确认`;
           }
           if (r.hospital && !form.hospital.value.trim()) form.hospital.value = r.hospital;
@@ -364,7 +473,7 @@
             const f = form.querySelector(`[name=${k}]`);
             if (f && f.value.trim()) texts[k] = f.value.trim();
           });
-          if (!Object.keys(values).length && !Object.values(texts).some(Boolean) && !att.dirty && !(v.files || []).length) {
+          if (!Object.keys(values).length && !Object.values(texts).some(Boolean) && !att.dirty && !(v.files || []).length && U.num(form.med_tabs.value) == null) {
             A.toast('还没有填写任何检查结果'); return;
           }
           const btn = ev.currentTarget;
@@ -372,6 +481,15 @@
           let files;
           try { files = await att.commit(); } catch (err) { btn.disabled = false; A.toast('附件保存失败：' + (err.message || err)); return; }
           const rec = { id: v.id, date, hospital: form.hospital.value.trim(), note: form.note.value.trim(), values, refs, texts, files };
+          // 药量
+          const mTabs = U.num(form.med_tabs.value), mStr = U.num(form.med_str.value) || U.num(A.D.settings.tabletStrength) || 50;
+          const mNote = form.med_note.value.trim();
+          if (mTabs != null || mNote) {
+            rec.med = { tablets: mTabs, strength: mStr, dose: A.calcDose(mTabs, mStr), note: mNote };
+            const aTabs = U.num(form.adj_tabs.value);
+            if (form.med_adj.checked && aTabs != null) rec.med.adjust = { tablets: aTabs, strength: mStr, dose: A.calcDose(aTabs, mStr), from: form.adj_from.value || date };
+          }
+          syncDoseHistory(rec);
           const idx = A.D.visits.findIndex((x) => x.id === v.id);
           if (idx >= 0) A.D.visits[idx] = rec; else A.D.visits.push(rec);
           A.save();
@@ -425,6 +543,7 @@
         A.confirm(`确定删除 ${U.cn(rec.date)} 的检查记录吗？删除后无法恢复。`, '删除', true).then((ok) => {
           if (!ok) return;
           A.D.visits = A.D.visits.filter((x) => x.id !== rec.id);
+          A.D.settings.doseHistory = (A.D.settings.doseHistory || []).filter((d) => d.src !== rec.id);
           A.deleteFiles(rec.files);
           A.save(); A.toast('已删除'); A.render();
         });

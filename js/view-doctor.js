@@ -111,7 +111,7 @@
         <div class="card-head"><h3>剂量调整记录</h3></div>
         <div class="table-wrap"><table class="simple">
           <thead><tr><th>开始日期</th><th>剂量</th><th>说明</th></tr></thead>
-          <tbody>${doses.slice().reverse().map((d) => `<tr><td>${U.dot(d.from)}</td><td><b>${U.esc(d.dose)} ${U.esc(S.doseUnit)}</b></td><td>${U.esc(d.note || '')}</td></tr>`).join('')}</tbody>
+          <tbody>${doses.slice().reverse().map((d) => `<tr><td>${U.dot(d.from)}</td><td><b>${U.esc(A.doseText(d))}</b></td><td>${U.esc(d.note || '')}</td></tr>`).join('')}</tbody>
         </table></div>
       </section>` : ''}
 

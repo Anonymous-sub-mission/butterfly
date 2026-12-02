@@ -752,3 +752,23 @@ textarea.ocr { background: var(--ocr) !important; }
   .sync-kv { grid-template-columns: 1fr; }
 }
 @media print { .sync-badge { display: none !important; } }
+
+/* 调药标记 */
+.ev-line.ev-dose { stroke: #e08a00; }
+.ev-pill.ev-dose rect { fill: #e08a00; }
+.ev-key.ev-dose { background: #e08a00; }
+
+/* 检查表单：药量 */
+.med-box { padding: 12px 16px 4px; }
+.med-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.med-label { font-weight: 600; font-size: .9rem; min-width: 104px; }
+.med-inputs { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--text-2); font-size: .9rem; }
+.med-inputs input { width: 76px; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 1rem; font-weight: 600; text-align: center; background: #fff; }
+.med-inputs input[type=date] { width: auto; font-weight: 400; text-align: left; }
+.med-eq { color: var(--primary-d); }
+.med-check { display: inline-flex; align-items: center; gap: 8px; font-size: .9rem; margin: 2px 0 10px; cursor: pointer; }
+.med-check input { width: 18px; height: 18px; accent-color: #e08a00; }
+.med-row.adj { background: #fff7e8; border-radius: 12px; padding: 8px 10px; }
+.med-row.adj .med-eq { color: #b86e00; }
+.med-from { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 720px) { .med-label { min-width: 0; width: 100%; } }

@@ -167,6 +167,7 @@
     const ev = [];
     (A.D.surgeries || []).forEach((s) => s.date && ev.push({ date: s.date, label: '手术', cls: 'ev-surgery', title: `手术 ${s.date}${s.name ? ' · ' + s.name : ''}` }));
     (A.D.rai || []).forEach((r) => r.date && ev.push({ date: r.date, label: '碘131', cls: 'ev-rai', title: `碘131 ${r.date}${r.dose ? ' · ' + r.dose + ' mCi' : ''}` }));
+    A.doseChanges().forEach((c) => ev.push({ date: c.date, label: c.up ? '加量' : '减量', cls: 'ev-dose', title: `调药 ${c.date}：${A.doseText(c.from)} → ${A.doseText(c.to)}` }));
     return ev.sort((a, b) => (a.date < b.date ? -1 : 1));
   };
   A.raiSorted = () => (A.D.rai || []).slice().sort((a, b) => (a.date < b.date ? -1 : 1));
